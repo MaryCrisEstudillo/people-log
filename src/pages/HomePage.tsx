@@ -18,7 +18,7 @@ export default function HomePage({ go }: { go: Go }) {
         </button>
       </header>
       <PeopleList go={go} from="home" preview />
-      <MonthSummary />
+      <MonthSummary go={go} />
       <BackupButtons />
     </>
   );

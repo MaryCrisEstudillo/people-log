@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { PhotoPicker, type PhotoItem } from '../components/Photos';
 import Segmented from '../components/Segmented';
-import { GENDERS, STATUSES, db, type Person } from '../db';
-import { savePerson, type PersonFields } from '../lib/records';
+import { GENDERS, STATUSES, db, isVisitStatus, type Person } from '../db';
+import { isVisitedToday, savePerson, type PersonFields } from '../lib/records';
 import { todayISO } from '../lib/time';
 import type { From, Go } from '../nav';
 
@@ -21,6 +21,7 @@ function blankFields(): PersonFields {
     address: '',
     latestTopic: '',
     publication: '',
+    notes: '',
   };
 }
 
@@ -35,17 +36,37 @@ function fieldsOf(p: Person): PersonFields {
     address: p.address,
     latestTopic: p.latestTopic,
     publication: p.publication,
+    notes: p.notes ?? '',
   };
 }
 
 export default function FormPage({ id, from, go }: { id?: number; from: From; go: Go }) {
   const existing = useLiveQuery(() => (id ? db.people.get(id) : undefined), [id]);
+  const visited = useLiveQuery(() => (id ? isVisitedToday(id) : false), [id]);
   if (id !== undefined && existing === undefined) return null; // loading
-  return <PersonForm key={id ?? 'new'} id={id} from={from} existing={existing} go={go} />;
+  if (visited === undefined) return null; // loading
+  return (
+    <PersonForm key={id ?? 'new'} id={id} from={from} existing={existing} visitedAlready={visited} go={go} />
+  );
 }
 
-function PersonForm({ id, from, existing, go }: { id?: number; from: From; existing?: Person; go: Go }) {
+function PersonForm({
+  id,
+  from,
+  existing,
+  visitedAlready,
+  go,
+}: {
+  id?: number;
+  from: From;
+  existing?: Person;
+  /** A visit was already logged for this person today */
+  visitedAlready: boolean;
+  go: Go;
+}) {
   const [f, setF] = useState<PersonFields>(() => (existing ? fieldsOf(existing) : blankFields()));
+  const [visited, setVisited] = useState(visitedAlready);
+  const dateBeforeToggle = useRef<string | null>(null);
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const savedPhotoIds = useRef<number[]>([]);
   const [saving, setSaving] = useState(false);
@@ -65,9 +86,22 @@ function PersonForm({ id, from, existing, go }: { id?: number; from: From; exist
   const set = <K extends keyof PersonFields>(key: K, value: PersonFields[K]) =>
     setF((prev) => ({ ...prev, [key]: value }));
   const text =
-    (key: 'name' | 'date' | 'availability' | 'address' | 'latestTopic' | 'publication') =>
+    (key: 'name' | 'date' | 'availability' | 'address' | 'latestTopic' | 'publication' | 'notes') =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       set(key, e.target.value);
+
+  /** On: Date jumps to today. Off: Date goes back to what it was before. */
+  function toggleVisited() {
+    const on = !visited;
+    setVisited(on);
+    if (on) {
+      dateBeforeToggle.current = f.date;
+      set('date', todayISO());
+    } else if (dateBeforeToggle.current !== null) {
+      set('date', dateBeforeToggle.current);
+      dateBeforeToggle.current = null;
+    }
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -84,6 +118,7 @@ function PersonForm({ id, from, existing, go }: { id?: number; from: From; exist
           add: photos.filter((p) => p.key.startsWith('new-')).map((p) => p.blob),
         },
         existing?.status,
+        isVisitStatus(f.status) ? visited : undefined,
       );
       go({ name: 'detail', id: personId, from });
     } catch (err) {
@@ -120,6 +155,29 @@ function PersonForm({ id, from, existing, go }: { id?: number; from: From; exist
           />
         </div>
 
+        {isVisitStatus(f.status) && (
+          <div className="switch-row">
+            <div>
+              <span className="switch-label">Visited</span>
+              <small>
+                {f.status === 'Study'
+                  ? "Counts in this month's Studies. Turns off by itself tomorrow."
+                  : 'Sets the latest visit date to today. Turns off by itself tomorrow.'}
+              </small>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={visited}
+              aria-label="Visited"
+              className={visited ? 'switch on' : 'switch'}
+              onClick={toggleVisited}
+            >
+              <span />
+            </button>
+          </div>
+        )}
+
         <div className="field">
           <span>Gender</span>
           <Segmented options={GENDERS} value={f.gender} onChange={(g) => set('gender', g)} allowClear />
@@ -139,7 +197,7 @@ function PersonForm({ id, from, existing, go }: { id?: number; from: From; exist
         </label>
 
         <label>
-          Date
+          Latest visit date
           <input type="date" value={f.date} onChange={text('date')} />
         </label>
 
@@ -166,6 +224,17 @@ function PersonForm({ id, from, existing, go }: { id?: number; from: From; exist
         <label>
           Publication
           <input value={f.publication} onChange={text('publication')} />
+        </label>
+
+        <label>
+          Notes
+          <textarea
+            className="notes"
+            rows={5}
+            value={f.notes}
+            onChange={text('notes')}
+            placeholder="Anything to remember about this person"
+          />
         </label>
 
         <div className="field">

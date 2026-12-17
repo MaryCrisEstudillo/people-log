@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { DEFAULT_GOAL_MIN, db, settingKeys } from '../db';
-import { ministryForMonth } from '../lib/records';
+import { DEFAULT_ACTIVITY, DEFAULT_GOAL_MIN, activityOf, db, settingKeys, type MinistryLog } from '../db';
+import { activityNames, ministryForMonth, normalizeActivity } from '../lib/records';
 import { currentMonth, formatHM, monthName, parseHM, toHM, todayISO } from '../lib/time';
 
 type Editing = null | 'total' | 'goal';
+
+const NEW_ACTIVITY = '__new__';
 
 /** Ministry time card: add today's time, see today/total/goal/remaining. Total resets monthly. */
 export default function Ministry() {
@@ -12,9 +14,10 @@ export default function Ministry() {
   const month = currentMonth();
 
   const data = useLiveQuery(async () => {
-    const [{ logs, logged, total }, goal] = await Promise.all([
+    const [{ logs, logged, total }, goal, activities] = await Promise.all([
       ministryForMonth(month),
       db.settings.get(settingKeys.goal),
+      activityNames(),
     ]);
     const todayLogs = logs.filter((l) => l.date === today);
     return {
@@ -22,17 +25,21 @@ export default function Ministry() {
       total,
       goal: goal?.value ?? DEFAULT_GOAL_MIN,
       todayMin: todayLogs.reduce((sum, l) => sum + l.minutes, 0),
-      lastToday: todayLogs.at(-1),
+      todayLogs,
+      activities,
     };
   }, [today, month]);
 
   const [input, setInput] = useState('');
+  const [activity, setActivity] = useState(DEFAULT_ACTIVITY);
+  const [newName, setNewName] = useState('');
   const [editing, setEditing] = useState<Editing>(null);
   const [editVal, setEditVal] = useState('');
 
   if (!data) return null;
 
-  const { todayMin, total, goal, logged, lastToday } = data;
+  const { todayMin, total, goal, logged, todayLogs, activities } = data;
+  const addingNew = activity === NEW_ACTIVITY;
   const remaining = Math.max(goal - total, 0);
   const pct = goal > 0 ? Math.min(100, (total / goal) * 100) : 0;
 
@@ -40,16 +47,21 @@ export default function Ministry() {
   const inputInvalid = input.trim() !== '' && parsed === null;
   const editParsed = parseHM(editVal);
 
+  const chosenActivity = addingNew ? normalizeActivity(newName, activities) : activity;
+  const canAdd = !!parsed && chosenActivity !== '';
+
   async function add() {
-    if (!parsed) return;
+    if (!parsed || !canAdd) return;
     setInput(''); // clear first so a double tap can't add twice
-    await db.ministryLogs.add({ date: today, minutes: parsed, createdAt: Date.now() });
+    setActivity(DEFAULT_ACTIVITY); // next entry starts as Ministry again
+    setNewName('');
+    await db.ministryLogs.add({ date: today, minutes: parsed, activity: chosenActivity, createdAt: Date.now() });
   }
 
-  async function undoLast() {
-    if (!lastToday?.id) return;
-    if (!confirm(`Remove last entry (${formatHM(lastToday.minutes)}) from today?`)) return;
-    await db.ministryLogs.delete(lastToday.id);
+  async function remove(log: MinistryLog) {
+    if (!log.id) return;
+    if (!confirm(`Remove ${formatHM(log.minutes)} ${activityOf(log)} from today?`)) return;
+    await db.ministryLogs.delete(log.id);
   }
 
   function startEdit(which: Exclude<Editing, null>) {
@@ -102,22 +114,67 @@ export default function Ministry() {
                 : 'hours.minutes — 1.15 = 1h 15m, .45 = 45m'}
           </small>
         </div>
-        <button className="primary" onClick={add} disabled={!parsed}>
+        <button className="primary" onClick={add} disabled={!canAdd}>
           Add
         </button>
       </div>
 
+      <div className="m-activity">
+        {addingNew ? (
+          <>
+            <label htmlFor="new-activity">New activity name</label>
+            <div className="new-row">
+              <input
+                id="new-activity"
+                type="text"
+                autoFocus
+                placeholder="e.g. Kingdom Hall cleaning"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && add()}
+              />
+              <button className="link small" onClick={() => setActivity(DEFAULT_ACTIVITY)}>
+                Cancel
+              </button>
+            </div>
+            <small>Saved to the list for next time</small>
+          </>
+        ) : (
+          <>
+            <label htmlFor="activity">Activity</label>
+            <select id="activity" value={activity} onChange={(e) => setActivity(e.target.value)}>
+              {activities.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+              <option value={NEW_ACTIVITY}>+ New activity…</option>
+            </select>
+          </>
+        )}
+      </div>
+
+      {todayLogs.length > 0 && (
+        <>
+          <div className="entries-cap">Today's entries</div>
+          <ul className="entries">
+            {todayLogs.map((l) => (
+              <li key={l.id}>
+                <span className="dur">{formatHM(l.minutes)}</span>
+                <span className="act">{activityOf(l)}</span>
+                <button className="x" onClick={() => remove(l)}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       <dl className="m-stats">
         <div>
           <dt>Ministry today</dt>
-          <dd>
-            {formatHM(todayMin)}
-            {lastToday && (
-              <button className="link small" onClick={undoLast}>
-                Undo last
-              </button>
-            )}
-          </dd>
+          <dd>{formatHM(todayMin)}</dd>
         </div>
         <EditableRow
           label="Ministry total"

@@ -1,7 +1,18 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { db, settingKeys } from '../../db';
-import { activatePerson, deletePerson, ministryForMonth, savePerson, statusCountsForMonth } from '../records';
+import { db, settingKeys, visitsFromStatusEvents } from '../../db';
+import {
+  activatePerson,
+  activityBreakdown,
+  activityNames,
+  allMonthlyReports,
+  normalizeActivity,
+  deletePerson,
+  isVisitedToday,
+  ministryForMonth,
+  savePerson,
+  visitCountsForMonth,
+} from '../records';
 import type { PersonFields } from '../records';
 
 const noPhotos = { removeIds: [], add: [] };
@@ -26,40 +37,122 @@ beforeEach(async () => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe('monthly RV / Study counts', () => {
+describe('Visited switch and monthly RV / Study counts', () => {
   it('matches the Ana / Lena / Sheila scenario (RV 2, Study 2)', async () => {
     onDay('2026-11-01');
     const ana = await savePerson(undefined, fields('Ana'), noPhotos);
-    onDay('2026-11-02');
     const lena = await savePerson(undefined, fields('Lena'), noPhotos);
 
     onDay('2026-11-03');
-    await savePerson(ana, fields('Ana', 'RV'), noPhotos, 'New');
-    await savePerson(lena, fields('Lena', 'RV'), noPhotos, 'New');
+    await savePerson(ana, fields('Ana', 'RV'), noPhotos, 'New', true);
+    await savePerson(lena, fields('Lena', 'RV'), noPhotos, 'New', true);
 
     onDay('2026-11-06');
-    await savePerson(ana, fields('Ana', 'Study'), noPhotos, 'RV');
-    await savePerson(undefined, fields('Sheila', 'Study'), noPhotos);
+    await savePerson(ana, fields('Ana', 'Study'), noPhotos, 'RV', true);
+    await savePerson(undefined, fields('Sheila', 'Study'), noPhotos, undefined, true);
 
-    const count = await statusCountsForMonth('2026-11');
-    expect(count('RV')).toBe(2);
-    expect(count('Study')).toBe(2);
-    expect((await statusCountsForMonth('2026-12'))('RV')).toBe(0);
+    expect(await visitCountsForMonth('2026-11')).toEqual({ rv: 2, study: 2 });
+    expect(await visitCountsForMonth('2026-12')).toEqual({ rv: 0, study: 0 });
   });
 
-  it('a same-day correction replaces the earlier status', async () => {
+  it('a person from last month counts again this month when Visited is on', async () => {
+    onDay('2026-11-20');
+    const ana = await savePerson(undefined, fields('Ana', 'Study'), noPhotos, undefined, true);
+    const lena = await savePerson(undefined, fields('Lena', 'RV'), noPhotos, undefined, true);
+
+    onDay('2026-12-05');
+    expect(await visitCountsForMonth('2026-12')).toEqual({ rv: 0, study: 0 }); // not visited yet
+    await savePerson(ana, fields('Ana', 'Study'), noPhotos, 'Study', true);
+    await savePerson(lena, fields('Lena', 'RV'), noPhotos, 'RV', true);
+    expect(await visitCountsForMonth('2026-12')).toEqual({ rv: 1, study: 1 });
+    expect(await visitCountsForMonth('2026-11')).toEqual({ rv: 1, study: 1 }); // last month unchanged
+  });
+
+  it('stays on all day, turns off the next day', async () => {
+    onDay('2026-12-05');
+    const id = await savePerson(undefined, fields('Ana', 'RV'), noPhotos, undefined, true);
+    expect(await isVisitedToday(id)).toBe(true);
+    // Editing later the same day keeps it on and adds no second visit
+    await savePerson(id, { ...fields('Ana', 'RV'), address: 'Poblacion' }, noPhotos, 'RV', true);
+    expect(await db.visits.count()).toBe(1);
+
+    onDay('2026-12-06');
+    expect(await isVisitedToday(id)).toBe(false);
+  });
+
+  it('switching off the same day removes the mistake', async () => {
+    onDay('2026-12-05');
+    const id = await savePerson(undefined, fields('Ana', 'Study'), noPhotos, undefined, true);
+    await savePerson(id, fields('Ana', 'Study'), noPhotos, 'Study', false);
+    expect(await visitCountsForMonth('2026-12')).toEqual({ rv: 0, study: 0 });
+  });
+
+  it('RV changed to Study the same day counts as a Study only', async () => {
+    onDay('2026-12-05');
+    const id = await savePerson(undefined, fields('Ana', 'RV'), noPhotos, undefined, true);
+    await savePerson(id, fields('Ana', 'Study'), noPhotos, 'RV', true);
+    expect(await visitCountsForMonth('2026-12')).toEqual({ rv: 0, study: 1 });
+  });
+
+  it('counts every visit: Ana 3 + Lena 1 = 4 Studies', async () => {
+    onDay('2026-12-03');
+    const ana = await savePerson(undefined, fields('Ana', 'Study'), noPhotos, undefined, true);
+    onDay('2026-12-05');
+    await savePerson(undefined, fields('Lena', 'Study'), noPhotos, undefined, true);
+    onDay('2026-12-10');
+    await savePerson(ana, fields('Ana', 'Study'), noPhotos, 'Study', true);
+    onDay('2026-12-17');
+    await savePerson(ana, fields('Ana', 'Study'), noPhotos, 'Study', true);
+    await savePerson(ana, { ...fields('Ana', 'Study'), address: 'Poblacion' }, noPhotos, 'Study', true); // same day again
+    expect(await visitCountsForMonth('2026-12')).toEqual({ rv: 0, study: 4 });
+  });
+
+  it('ignores the switch for New', async () => {
+    onDay('2026-12-05');
+    await savePerson(undefined, fields('Bea', 'New'), noPhotos, undefined, true);
+    expect(await db.visits.count()).toBe(0);
+  });
+
+  it('changing status without the switch does not count', async () => {
+    onDay('2026-12-05');
+    const id = await savePerson(undefined, fields('Ana', 'RV'), noPhotos, undefined, false);
+    await savePerson(id, fields('Ana', 'Study'), noPhotos, 'RV', false);
+    expect(await visitCountsForMonth('2026-12')).toEqual({ rv: 0, study: 0 });
+  });
+
+  it('a same-day status correction keeps one status event', async () => {
     onDay('2026-11-06');
     const id = await savePerson(undefined, fields('Mistake', 'RV'), noPhotos);
     await savePerson(id, fields('Mistake', 'New'), noPhotos, 'RV');
-    expect((await statusCountsForMonth('2026-11'))('RV')).toBe(0);
+    expect((await db.statusEvents.toArray()).map((e) => e.status)).toEqual(['New']);
   });
 
-  it('saving without changing status adds no event', async () => {
+  it('saving without changing status adds no status event', async () => {
     onDay('2026-11-03');
     const id = await savePerson(undefined, fields('Ana', 'RV'), noPhotos);
     onDay('2026-11-04');
     await savePerson(id, { ...fields('Ana', 'RV'), address: 'Poblacion' }, noPhotos, 'RV');
     expect(await db.statusEvents.count()).toBe(1);
+  });
+
+  it('old "set to RV / Study" history turns into visits, one per person per day', () => {
+    const visits = visitsFromStatusEvents([
+      { personId: 1, status: 'RV', date: '2026-11-06', createdAt: 1 },
+      { personId: 1, status: 'Study', date: '2026-11-06', createdAt: 2 },
+      { personId: 2, status: 'New', date: '2026-11-06', createdAt: 3 },
+      { personId: 3, status: 'RV', date: '2026-11-09', createdAt: 4 },
+    ]);
+    expect(visits.map((v) => [v.personId, v.status, v.date])).toEqual([
+      [1, 'Study', '2026-11-06'],
+      [3, 'RV', '2026-11-09'],
+    ]);
+  });
+
+  it('delete removes visits too', async () => {
+    onDay('2026-12-05');
+    const id = await savePerson(undefined, fields('Ana', 'Study'), noPhotos, undefined, true);
+    await deletePerson(id);
+    expect(await db.visits.count()).toBe(0);
   });
 });
 
@@ -108,5 +201,101 @@ describe('ministry total', () => {
     await db.settings.put({ key: settingKeys.totalAdjust('2026-11'), value: -30 });
     expect((await ministryForMonth('2026-11')).total).toBe(180);
     expect((await ministryForMonth('2026-12')).total).toBe(0); // monthly reset
+  });
+});
+
+describe('notes', () => {
+  it('saves long notes in full, with line breaks', async () => {
+    onDay('2026-12-18');
+    const notes = 'Line one\nLine two\n' + 'x'.repeat(20000);
+    const id = await savePerson(undefined, { ...fields('Ana'), notes }, noPhotos);
+    expect((await db.people.get(id))?.notes).toBe(notes);
+  });
+});
+
+describe('all reports', () => {
+  it('lists every month from the first with data to now, with the overall total', async () => {
+    await db.ministryLogs.bulkAdd([
+      { date: '2026-09-10', minutes: 120, createdAt: 1 },
+      { date: '2026-11-03', minutes: 150, createdAt: 2 },
+      { date: '2026-12-03', minutes: 90, createdAt: 3 },
+    ]);
+    await db.settings.put({ key: settingKeys.totalAdjust('2026-11'), value: 30 });
+    await db.visits.bulkAdd([
+      { personId: 1, status: 'Study', date: '2026-11-06', createdAt: 1 },
+      { personId: 1, status: 'Study', date: '2026-12-03', createdAt: 2 },
+      { personId: 2, status: 'Study', date: '2026-12-05', createdAt: 3 },
+      { personId: 3, status: 'RV', date: '2026-12-05', createdAt: 4 },
+    ]);
+    const { months, total } = await allMonthlyReports('2026-12');
+    expect(months.map(({ month, minutes, studies }) => ({ month, minutes, studies }))).toEqual([
+      { month: '2026-12', minutes: 90, studies: 2 },
+      { month: '2026-11', minutes: 180, studies: 1 },
+      { month: '2026-10', minutes: 0, studies: 0 },
+      { month: '2026-09', minutes: 120, studies: 0 },
+    ]);
+    expect(total.minutes).toBe(390);
+    expect(total.studies).toBe(3);
+  });
+
+  it('with no data shows just this month', async () => {
+    const { months } = await allMonthlyReports('2026-12');
+    expect(months).toEqual([{ month: '2026-12', minutes: 0, studies: 0, activities: [] }]);
+  });
+});
+
+describe('activities', () => {
+  it('old entries without an activity count as Ministry; breakdown adds up to the total', async () => {
+    await db.ministryLogs.bulkAdd([
+      { date: '2026-12-01', minutes: 60, createdAt: 1 }, // older entry, no activity
+      { date: '2026-12-02', minutes: 120, activity: 'Construction volunteer', createdAt: 2 },
+      { date: '2026-12-03', minutes: 30, activity: 'Ministry', createdAt: 3 },
+      { date: '2026-12-04', minutes: 240, activity: 'Cart witnessing', createdAt: 4 },
+    ]);
+    await db.settings.put({ key: settingKeys.totalAdjust('2026-12'), value: -15 });
+    const { logs, adjustMin, total } = await ministryForMonth('2026-12');
+    expect(total).toBe(435); // every activity counts toward the total
+    const rows = activityBreakdown(logs, adjustMin);
+    expect(rows).toEqual([
+      { activity: 'Ministry', minutes: 90 },
+      { activity: 'Cart witnessing', minutes: 240 },
+      { activity: 'Construction volunteer', minutes: 120 },
+      { activity: 'Total correction', minutes: -15 },
+    ]);
+    expect(rows.reduce((sum, r) => sum + r.minutes, 0)).toBe(total);
+  });
+
+  it('own activity names join the list once, built-in ones first', async () => {
+    await db.ministryLogs.bulkAdd([
+      { date: '2026-12-01', minutes: 60, activity: 'Hospital visit', createdAt: 1 },
+      { date: '2026-12-02', minutes: 60, activity: 'Hospital visit', createdAt: 2 },
+      { date: '2026-12-02', minutes: 60, activity: 'Cart witnessing', createdAt: 3 },
+    ]);
+    expect(await activityNames()).toEqual(['Ministry', 'Cart witnessing', 'Construction volunteer', 'Hospital visit']);
+  });
+
+  it('a typed name reuses an existing one that differs only in capitals or spaces', () => {
+    const list = ['Ministry', 'Cart witnessing'];
+    expect(normalizeActivity('  cart   WITNESSING ', list)).toBe('Cart witnessing');
+    expect(normalizeActivity('  Kingdom Hall  cleaning ', list)).toBe('Kingdom Hall cleaning');
+    expect(normalizeActivity('hospital visit', list)).toBe('Hospital visit');
+    expect(normalizeActivity('   ', list)).toBe('');
+  });
+
+  it('all reports carry the breakdown per month and overall', async () => {
+    await db.ministryLogs.bulkAdd([
+      { date: '2026-11-05', minutes: 60, createdAt: 1 },
+      { date: '2026-12-02', minutes: 120, activity: 'Construction volunteer', createdAt: 2 },
+      { date: '2026-12-03', minutes: 30, activity: 'Ministry', createdAt: 3 },
+    ]);
+    const { months, total } = await allMonthlyReports('2026-12');
+    expect(months[0].activities).toEqual([
+      { activity: 'Ministry', minutes: 30 },
+      { activity: 'Construction volunteer', minutes: 120 },
+    ]);
+    expect(total.activities).toEqual([
+      { activity: 'Ministry', minutes: 90 },
+      { activity: 'Construction volunteer', minutes: 120 },
+    ]);
   });
 });

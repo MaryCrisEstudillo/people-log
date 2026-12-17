@@ -4,6 +4,7 @@ export type From = 'home' | 'all';
 export type View =
   | { name: 'home' }
   | { name: 'all' }
+  | { name: 'reports' }
   | { name: 'detail'; id: number; from: From }
   | { name: 'form'; id?: number; from: From };
 

@@ -22,6 +22,13 @@ export function prevMonth(month: string) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 
+/** The last `count` months ending with `month`, newest first: "2026-12" → ["2026-12", "2026-11", …] */
+export function recentMonths(month: string, count = 12) {
+  const out = [month];
+  while (out.length < count) out.push(prevMonth(out[out.length - 1]));
+  return out;
+}
+
 /** "2026-11" → "November" (or "November 2026" with year) */
 export function monthName(month: string, withYear = false) {
   return new Date(`${month}-01T00:00:00`).toLocaleDateString(undefined, {

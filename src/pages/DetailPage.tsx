@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { PhotoGallery } from '../components/Photos';
 import { db } from '../db';
-import { activatePerson, deletePerson } from '../lib/records';
+import { activatePerson, deletePerson, isVisitedToday } from '../lib/records';
 import { formatDate } from '../lib/time';
 import type { From, Go } from '../nav';
 
@@ -10,6 +10,7 @@ export default function DetailPage({ id, from, go }: { id: number; from: From; g
   const person = useLiveQuery(() => db.people.get(id), [id]);
   const photos = useLiveQuery(() => db.photos.where({ personId: id }).sortBy('createdAt'), [id]);
   const photoBlobs = useMemo(() => (photos ?? []).map((p) => p.blob), [photos]);
+  const visitedToday = useLiveQuery(() => isVisitedToday(id), [id]);
 
   if (!person) return null;
   const p = person;
@@ -45,11 +46,15 @@ export default function DetailPage({ id, from, go }: { id: number; from: From; g
         <Row label="Contact number">
           {p.contact && <a href={`tel:${p.contact}`}>{p.contact}</a>}
         </Row>
-        <Row label="Date">{formatDate(p.date)}</Row>
+        <Row label="Latest visit date">
+          {formatDate(p.date)}
+          {visitedToday && <span className="visited-tag">✓ Visited today</span>}
+        </Row>
         <Row label="Availability">{p.availability}</Row>
         <Row label="Address">{p.address}</Row>
         <Row label="Latest topic">{p.latestTopic}</Row>
         <Row label="Publication">{p.publication}</Row>
+        <Row label="Notes">{p.notes}</Row>
       </dl>
       <p className="meta">Last updated {new Date(p.updatedAt).toLocaleString()}</p>
 

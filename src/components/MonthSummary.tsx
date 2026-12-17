@@ -1,23 +1,24 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ministryForMonth, statusCountsForMonth } from '../lib/records';
-import { currentMonth, formatHM, monthName, prevMonth } from '../lib/time';
-import Segmented from './Segmented';
+import { ministryForMonth, visitCountsForMonth } from '../lib/records';
+import { currentMonth, formatHM, monthName, recentMonths } from '../lib/time';
+import type { Go } from '../nav';
 
-/** Monthly report (hours, RVs, Studies) for this month or last month. */
-export default function MonthSummary() {
+/**
+ * Monthly report (hours, Studies). Opens on the current month; past months (the 11 before it)
+ * are picked from the dropdown.
+ */
+export default function MonthSummary({ go }: { go: Go }) {
   const current = currentMonth();
-  const previous = prevMonth(current);
+  const pastMonths = recentMonths(current, 12).slice(1);
   const [month, setMonth] = useState(current);
-  // If the month rolls over while the app is open, fall back to the new current month
-  const shownMonth = month === current || month === previous ? month : current;
+  // If the app stays open across months and the pick drops off the list, show the current month
+  const shownMonth = month === current || pastMonths.includes(month) ? month : current;
+  const isCurrent = shownMonth === current;
 
   const data = useLiveQuery(async () => {
-    const [{ total }, count] = await Promise.all([
-      ministryForMonth(shownMonth),
-      statusCountsForMonth(shownMonth),
-    ]);
-    return { total, rv: count('RV'), study: count('Study') };
+    const [{ total }, visits] = await Promise.all([ministryForMonth(shownMonth), visitCountsForMonth(shownMonth)]);
+    return { total, study: visits.study };
   }, [shownMonth]);
 
   if (!data) return null;
@@ -26,19 +27,35 @@ export default function MonthSummary() {
     <section className="card summary">
       <div className="card-head">
         <h2>{monthName(shownMonth)} report</h2>
-        <Segmented
-          size="small"
-          options={[previous, current]}
-          value={shownMonth}
-          onChange={(m) => m && setMonth(m)}
-          label={(m) => monthName(m).slice(0, 3)}
-        />
+        <div className="segmented small month-switch">
+          <select
+            className={isCurrent ? undefined : 'on'}
+            aria-label="Past months"
+            value={isCurrent ? '' : shownMonth}
+            onChange={(e) => setMonth(e.target.value)}
+          >
+            <option value="" disabled>
+              Past
+            </option>
+            {pastMonths.map((m) => (
+              <option key={m} value={m}>
+                {monthName(m).slice(0, 3)} {m.slice(0, 4)}
+              </option>
+            ))}
+          </select>
+          <button type="button" className={isCurrent ? 'on' : undefined} onClick={() => setMonth(current)}>
+            {monthName(current).slice(0, 3)}
+          </button>
+        </div>
       </div>
-      <div className="summary-grid">
+      {/* key: replays the fade-in whenever another month is picked */}
+      <div className="summary-grid" key={shownMonth}>
         <Stat value={formatHM(data.total)} label="Hours" />
-        <Stat value={data.rv} label="RVs" />
         <Stat value={data.study} label="Studies" />
       </div>
+      <button className="link all-reports" onClick={() => go({ name: 'reports' })}>
+        View all reports ›
+      </button>
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatHM, parseHM, prevMonth, toHM } from '../time';
+import { formatHM, parseHM, prevMonth, recentMonths, toHM } from '../time';
 
 describe('parseHM (hours.minutes input)', () => {
   it.each([
@@ -37,5 +37,14 @@ describe('prevMonth', () => {
   it('goes back one month, across years', () => {
     expect(prevMonth('2026-11')).toBe('2026-10');
     expect(prevMonth('2026-01')).toBe('2025-12');
+  });
+});
+
+describe('recentMonths', () => {
+  it('lists the last 12 months newest first, across the new year', () => {
+    const months = recentMonths('2027-02');
+    expect(months).toHaveLength(12);
+    expect(months.slice(0, 3)).toEqual(['2027-02', '2027-01', '2026-12']);
+    expect(months.at(-1)).toBe('2026-03');
   });
 });
