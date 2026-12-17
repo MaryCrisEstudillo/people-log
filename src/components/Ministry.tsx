@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { DEFAULT_ACTIVITY, DEFAULT_GOAL_MIN, activityOf, db, settingKeys, type MinistryLog } from '../db';
-import { activityNames, ministryForMonth, normalizeActivity } from '../lib/records';
+import { activityNames, ministryForMonth, normalizeActivity, saveActivityName } from '../lib/records';
 import { currentMonth, formatHM, monthName, parseHM, toHM, todayISO } from '../lib/time';
 
 type Editing = null | 'total' | 'goal';
@@ -55,7 +55,16 @@ export default function Ministry() {
     setInput(''); // clear first so a double tap can't add twice
     setActivity(DEFAULT_ACTIVITY); // next entry starts as Ministry again
     setNewName('');
+    if (addingNew) await saveActivityName(chosenActivity);
     await db.ministryLogs.add({ date: today, minutes: parsed, activity: chosenActivity, createdAt: Date.now() });
+  }
+
+  /** Save the typed name to the list (no time needed) and pick it. */
+  async function saveNewName() {
+    const name = await saveActivityName(newName);
+    if (!name) return;
+    setNewName('');
+    setActivity(name);
   }
 
   async function remove(log: MinistryLog) {
@@ -131,13 +140,16 @@ export default function Ministry() {
                 placeholder="e.g. Kingdom Hall cleaning"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && add()}
+                onKeyDown={(e) => e.key === 'Enter' && saveNewName()}
               />
+              <button className="primary small" onClick={saveNewName} disabled={chosenActivity === ''}>
+                Save
+              </button>
               <button className="link small" onClick={() => setActivity(DEFAULT_ACTIVITY)}>
                 Cancel
               </button>
             </div>
-            <small>Saved to the list for next time</small>
+            <small>Save adds it to the list. Or enter a time and tap Add to use it right away.</small>
           </>
         ) : (
           <>

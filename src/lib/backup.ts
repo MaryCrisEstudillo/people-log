@@ -7,6 +7,7 @@ import {
   type Photo,
   type Setting,
   type StatusEvent,
+  type ActivityName,
   type VisitLog,
 } from '../db';
 import { blobToDataUrl, dataUrlToBlob } from './images';
@@ -16,9 +17,9 @@ import { todayISO } from './time';
  * Backup file versions:
  *   1  people only           3  + status history
  *   2  + ministry time       4  + photos (as data URLs)
- *   5  + visits ("Visited" switch)
+ *   5  + visits ("Visited" switch)    6  + saved activity names
  */
-const BACKUP_VERSION = 5;
+const BACKUP_VERSION = 6;
 
 type PhotoJSON = Omit<Photo, 'blob'> & { dataUrl: string };
 
@@ -30,16 +31,18 @@ interface BackupFile {
   statusEvents?: StatusEvent[];
   photos?: PhotoJSON[];
   visits?: VisitLog[];
+  activities?: ActivityName[];
 }
 
 export async function exportJSON() {
-  const [people, ministryLogs, settings, statusEvents, photoRows, visits] = await Promise.all([
+  const [people, ministryLogs, settings, statusEvents, photoRows, visits, activities] = await Promise.all([
     db.people.toArray(),
     db.ministryLogs.toArray(),
     db.settings.toArray(),
     db.statusEvents.toArray(),
     db.photos.toArray(),
     db.visits.toArray(),
+    db.activities.toArray(),
   ]);
   const photos: PhotoJSON[] = await Promise.all(
     photoRows.map(async ({ blob, ...rest }) => ({ ...rest, dataUrl: await blobToDataUrl(blob) })),
@@ -52,6 +55,7 @@ export async function exportJSON() {
     statusEvents,
     photos,
     visits,
+    activities,
   };
   const filename = `people-backup-${todayISO()}.json`;
   const file = new File([JSON.stringify(data)], filename, { type: 'application/json' });
@@ -85,7 +89,7 @@ export async function importJSON(file: File) {
     (data.photos ?? []).map(async ({ dataUrl, ...rest }) => ({ ...rest, blob: await dataUrlToBlob(dataUrl) })),
   );
 
-  const tables = [db.people, db.ministryLogs, db.settings, db.statusEvents, db.photos, db.visits];
+  const tables = [db.people, db.ministryLogs, db.settings, db.statusEvents, db.photos, db.visits, db.activities];
   await db.transaction('rw', tables, async () => {
     await db.people.clear();
     await db.people.bulkAdd(data.people);
@@ -105,6 +109,10 @@ export async function importJSON(file: File) {
     // Older backups have no visits — rebuild them from "set to RV/Study" history
     await db.visits.clear();
     await db.visits.bulkAdd(version >= 5 ? (data.visits ?? []) : visitsFromStatusEvents(statusEvents));
+
+    // Names already used on time entries still show without this; it keeps names saved but not used yet
+    await db.activities.clear();
+    await db.activities.bulkAdd(data.activities ?? []);
 
     await db.photos.clear();
     await db.photos.bulkAdd(photos);

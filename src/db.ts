@@ -65,6 +65,11 @@ export interface VisitLog {
   createdAt: number;
 }
 
+/** An activity name the user added themselves ("+ New activity…"), kept for the dropdown. */
+export interface ActivityName {
+  name: string;
+}
+
 /** A photo attached to a person (max 4 each). */
 export interface Photo {
   id?: number;
@@ -93,6 +98,7 @@ class AppDB extends Dexie {
   statusEvents!: Table<StatusEvent, number>;
   photos!: Table<Photo, number>;
   visits!: Table<VisitLog, number>;
+  activities!: Table<ActivityName, string>;
 
   constructor() {
     super('peopleLogDB');
@@ -135,6 +141,15 @@ class AppDB extends Dexie {
         const events: StatusEvent[] = await tx.table('statusEvents').toArray();
         await tx.table('visits').bulkAdd(visitsFromStatusEvents(events));
       });
+    this.version(6).stores({
+      people: '++id, name, date, updatedAt',
+      ministryLogs: '++id, date',
+      settings: 'key',
+      statusEvents: '++id, personId, date, [personId+date]',
+      photos: '++id, personId',
+      visits: '++id, personId, date, [personId+date]',
+      activities: 'name',
+    });
   }
 }
 

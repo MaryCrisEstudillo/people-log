@@ -7,6 +7,7 @@ import {
   activityNames,
   allMonthlyReports,
   normalizeActivity,
+  saveActivityName,
   deletePerson,
   isVisitedToday,
   ministryForMonth,
@@ -297,5 +298,23 @@ describe('activities', () => {
       { activity: 'Ministry', minutes: 90 },
       { activity: 'Construction volunteer', minutes: 120 },
     ]);
+  });
+});
+
+describe('saving an activity name without time', () => {
+  it('a saved name shows in the list right away, once, tidied', async () => {
+    expect(await saveActivityName('  bethel   tour ')).toBe('Bethel tour');
+    expect(await saveActivityName('BETHEL TOUR')).toBe('Bethel tour'); // no duplicate
+    expect(await saveActivityName('cart witnessing')).toBe('Cart witnessing'); // built-in, not stored
+    expect(await saveActivityName('   ')).toBe('');
+    expect(await db.activities.count()).toBe(1);
+    expect(await activityNames()).toEqual(['Ministry', 'Cart witnessing', 'Construction volunteer', 'Bethel tour']);
+  });
+
+  it('a saved name stays in the list after its time entry is removed', async () => {
+    await saveActivityName('Hospital visit');
+    const id = await db.ministryLogs.add({ date: '2026-12-18', minutes: 60, activity: 'Hospital visit', createdAt: 1 });
+    await db.ministryLogs.delete(id);
+    expect(await activityNames()).toContain('Hospital visit');
   });
 });

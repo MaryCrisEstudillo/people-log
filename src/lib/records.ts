@@ -154,13 +154,25 @@ export function normalizeActivity(name: string, existing: string[]) {
   return match ?? clean.charAt(0).toUpperCase() + clean.slice(1); // "hospital visit" → "Hospital visit"
 }
 
-/** Activity names for the dropdown: the built-in ones, then the user's own (A–Z). */
+/**
+ * Activity names for the dropdown: the built-in ones, then the user's own (A–Z) —
+ * both the names they saved and any name already used on a time entry.
+ */
 export async function activityNames() {
-  const used = new Set((await db.ministryLogs.toArray()).map(activityOf));
-  const own = [...used]
-    .filter((a) => !DEFAULT_ACTIVITIES.some((d) => d.toLowerCase() === a.toLowerCase()))
-    .sort((a, b) => a.localeCompare(b));
-  return [...DEFAULT_ACTIVITIES, ...own];
+  const [logs, saved] = await Promise.all([db.ministryLogs.toArray(), db.activities.toArray()]);
+  const names: string[] = [...DEFAULT_ACTIVITIES];
+  const own = [...saved.map((a) => a.name), ...logs.map(activityOf)].sort((a, b) => a.localeCompare(b));
+  for (const name of own) {
+    if (!names.some((n) => n.toLowerCase() === name.toLowerCase())) names.push(name);
+  }
+  return names;
+}
+
+/** Save a typed activity name to the dropdown list. Returns the tidied name ('' if blank). */
+export async function saveActivityName(typed: string) {
+  const name = normalizeActivity(typed, await activityNames());
+  if (name && !DEFAULT_ACTIVITIES.includes(name)) await db.activities.put({ name });
+  return name;
 }
 
 /**

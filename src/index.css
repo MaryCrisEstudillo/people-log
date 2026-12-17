@@ -8,6 +8,7 @@
   --accent: #2f6fed;
   --danger: #e5484d;
   --success: #1f9d55;
+  color-scheme: light dark; /* native controls (date picker icon, dropdowns) follow dark mode */
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -96,7 +97,7 @@ button.compact { padding: 8px 12px; font-size: .9rem; }
 .m-stats { margin: 14px 0 0; }
 .m-stats > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; min-height: 44px; }
 .m-stats > div + div { border-top: 1px solid var(--line); }
-.m-stats dt { color: var(--muted); font-size: .88rem; }
+.m-stats dt { color: var(--text); font-size: .88rem; font-weight: 500; }
 .m-stats dd { margin: 0; font-weight: 600; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .m-stats dd.done { color: var(--success); }
 .m-edit { flex: 0 0 auto; }
@@ -105,7 +106,7 @@ button.compact { padding: 8px 12px; font-size: .9rem; }
 .m-bar span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .3s; }
 
 .m-activity { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
-.m-activity label { font-size: .78rem; color: var(--muted); padding-left: 2px; }
+.m-activity label { font-size: .8rem; font-weight: 600; color: var(--text); padding-left: 2px; }
 .m-activity small { font-size: .75rem; color: var(--muted); padding-left: 2px; }
 .m-activity select, .m-activity input {
   appearance: none; -webkit-appearance: none; font-size: 16px; padding: 10px 34px 10px 12px; border-radius: 10px;
@@ -115,7 +116,7 @@ button.compact { padding: 8px 12px; font-size: .9rem; }
 .m-activity input { background-image: none; padding-right: 12px; }
 .m-activity .new-row { display: flex; gap: 8px; align-items: center; }
 .m-activity .new-row input { flex: 1; min-width: 0; }
-.entries-cap { font-size: .78rem; color: var(--muted); margin-top: 14px; }
+.entries-cap { font-size: .8rem; font-weight: 600; color: var(--text); margin-top: 14px; }
 .entries { margin: 6px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .entries li { display: flex; align-items: center; gap: 8px; padding: 9px 0; font-size: .92rem; }
 .entries li + li { border-top: 1px solid var(--line); }
@@ -129,7 +130,7 @@ button.compact { padding: 8px 12px; font-size: .9rem; }
   list-style: none; font-size: .85rem; animation: report-in .35s ease-out;
 }
 .breakdown li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
-.breakdown li span:first-child { color: var(--muted); }
+.breakdown li span:first-child { color: var(--text); }
 .breakdown li span:last-child { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .summary { margin-top: 20px; }
 .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; animation: report-in .35s ease-out; }
@@ -143,7 +144,7 @@ button.compact { padding: 8px 12px; font-size: .9rem; }
 .month-switch select.on { background-color: var(--card); color: var(--accent); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .summary-grid > div { background: var(--bg); border-radius: 10px; padding: 12px 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .summary-grid .num { font-size: 1.3rem; font-weight: 700; }
-.summary-grid .lbl { font-size: .78rem; color: var(--muted); }
+.summary-grid .lbl { font-size: .8rem; font-weight: 600; color: var(--text); }
 
 /* ---------- Search + people list ---------- */
 .searches { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
@@ -178,7 +179,7 @@ button.compact { padding: 8px 12px; font-size: .9rem; }
 /* ---------- Reports ---------- */
 .all-reports { display: block; width: 100%; margin-top: 4px; padding-bottom: 0; font-weight: 600; text-align: center; }
 .report-head, .report-list li { display: grid; grid-template-columns: 1fr 5.5rem 4rem; gap: 8px; align-items: center; }
-.report-head { padding: 12px 16px 6px; font-size: .78rem; color: var(--muted); }
+.report-head { padding: 12px 16px 6px; font-size: .8rem; font-weight: 600; color: var(--text); }
 .report-head span:not(:first-child), .report-list li span:not(:first-child) { text-align: right; }
 .report-list li { padding: 14px 16px; font-variant-numeric: tabular-nums; }
 .report-list .month { font-weight: 500; }
@@ -198,7 +199,7 @@ button.compact { padding: 8px 12px; font-size: .9rem; }
 .details { background: var(--card); border-radius: 12px; margin: 0; padding: 4px 16px; }
 .details > div { padding: 12px 0; }
 .details > div + div { border-top: 1px solid var(--line); }
-.details dt { font-size: .8rem; color: var(--muted); margin-bottom: 2px; }
+.details dt { font-size: .8rem; font-weight: 600; color: var(--text); margin-bottom: 2px; }
 .details dd { margin: 0; white-space: pre-wrap; word-break: break-word; }
 .details a { color: var(--accent); text-decoration: none; }
 .meta { color: var(--muted); font-size: .8rem; margin: 8px 4px 16px; }
@@ -207,7 +208,9 @@ button.compact { padding: 8px 12px; font-size: .9rem; }
 
 /* ---------- Form ---------- */
 .form { display: flex; flex-direction: column; gap: 14px; }
-.form label, .form .field { display: flex; flex-direction: column; gap: 6px; font-size: .85rem; color: var(--muted); }
+/* Field titles: main text color (dark in light mode, white in dark mode) */
+.form label, .form .field { display: flex; flex-direction: column; gap: 6px; font-size: .85rem; font-weight: 600; color: var(--text); }
+.form input, .form textarea { font-weight: 400; }
 .form input, .form textarea {
   font-size: 16px; color: var(--text);
   padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card);
