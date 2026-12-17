@@ -11,6 +11,9 @@ export function todayISO() {
   return isoFromTs(Date.now());
 }
 
+/** "2026-11-06" → "2026-11" */
+export const monthOf = (iso: string) => iso.slice(0, 7);
+
 export function currentMonth() {
   return todayISO().slice(0, 7);
 }

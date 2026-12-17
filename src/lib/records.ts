@@ -1,4 +1,4 @@
-/* All writes to people, their photos and status history live here, each in one transaction. */
+/* People, visits, time entries and report numbers. Each write to a person runs in one transaction. */
 import {
   DEFAULT_ACTIVITIES,
   DEFAULT_ACTIVITY,
@@ -11,7 +11,7 @@ import {
   type Status,
   type VisitStatus,
 } from '../db';
-import { prevMonth, todayISO } from './time';
+import { monthOf, prevMonth, todayISO } from './time';
 
 export type PersonFields = Omit<Person, 'id' | 'createdAt' | 'updatedAt'>;
 
@@ -122,7 +122,7 @@ export async function ministryForMonth(month: string) {
 
 /* ---------- activities ---------- */
 
-export const CORRECTION = 'Total correction';
+const CORRECTION = 'Total correction';
 
 export interface ActivityMinutes {
   activity: string;
@@ -144,7 +144,10 @@ export function activityBreakdown(logs: MinistryLog[], adjustMin = 0): ActivityM
   return rows;
 }
 
-/** Tidy a typed activity name (first letter capital); reuse an existing name if it only differs in capitals or spaces. */
+/**
+ * Tidy a typed activity name (first letter capital).
+ * Reuses an existing name if it only differs in capitals or spaces.
+ */
 export function normalizeActivity(name: string, existing: string[]) {
   const clean = name.trim().replace(/\s+/g, ' ');
   const match = existing.find((e) => e.toLowerCase() === clean.toLowerCase());
@@ -170,6 +173,18 @@ export async function visitCountsForMonth(month: string) {
   return { rv: count('RV'), study: count('Study') };
 }
 
+/** Items grouped by key, in their original order. (Map.groupBy is too new for older iPhones.) */
+function groupBy<T>(items: T[], key: (item: T) => string) {
+  const map = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    const list = map.get(k);
+    if (list) list.push(item);
+    else map.set(k, [item]);
+  }
+  return map;
+}
+
 export interface MonthReport {
   month: string; // "YYYY-MM"
   minutes: number; // all activities plus that month's correction
@@ -187,40 +202,38 @@ export async function allMonthlyReports(current: string) {
     db.visits.toArray(),
     db.settings.toArray(),
   ]);
-  const logsByMonth = new Map<string, MinistryLog[]>();
-  const adjust = new Map<string, number>();
-  const studies = new Map<string, number>();
-
-  for (const l of logs) {
-    const m = l.date.slice(0, 7);
-    logsByMonth.set(m, [...(logsByMonth.get(m) ?? []), l]);
-  }
+  const logsByMonth = groupBy(logs, (l) => monthOf(l.date));
+  const studiesByMonth = groupBy(
+    visits.filter((v) => v.status === 'Study'),
+    (v) => monthOf(v.date),
+  );
   const adjustPrefix = settingKeys.totalAdjust('');
-  for (const s of settings) {
-    if (s.key.startsWith(adjustPrefix) && s.value) adjust.set(s.key.slice(adjustPrefix.length), s.value);
-  }
-  for (const v of visits) {
-    if (v.status === 'Study') studies.set(v.date.slice(0, 7), (studies.get(v.date.slice(0, 7)) ?? 0) + 1);
-  }
+  const adjust = new Map(
+    settings
+      .filter((s) => s.key.startsWith(adjustPrefix) && s.value)
+      .map((s) => [s.key.slice(adjustPrefix.length), s.value]),
+  );
 
-  const first = [...logsByMonth.keys(), ...adjust.keys(), ...studies.keys(), current].sort()[0];
+  const first = [...logsByMonth.keys(), ...adjust.keys(), ...studiesByMonth.keys(), current].sort()[0];
   const months: MonthReport[] = [];
+  const listedLogs: MinistryLog[] = [];
+  let listedAdjust = 0;
   for (let m = current; m >= first; m = prevMonth(m)) {
     const monthLogs = logsByMonth.get(m) ?? [];
     const adjustMin = adjust.get(m) ?? 0;
+    listedLogs.push(...monthLogs);
+    listedAdjust += adjustMin;
     months.push({
       month: m,
       minutes: monthLogs.reduce((sum, l) => sum + l.minutes, 0) + adjustMin,
-      studies: studies.get(m) ?? 0,
+      studies: studiesByMonth.get(m)?.length ?? 0,
       activities: activityBreakdown(monthLogs, adjustMin),
     });
   }
-  const inRange = logs.filter((l) => l.date.slice(0, 7) >= first && l.date.slice(0, 7) <= current);
-  const totalAdjust = months.reduce((sum, r) => sum + (adjust.get(r.month) ?? 0), 0);
   const total = {
     minutes: months.reduce((sum, r) => sum + r.minutes, 0),
     studies: months.reduce((sum, r) => sum + r.studies, 0),
-    activities: activityBreakdown(inRange, totalAdjust),
+    activities: activityBreakdown(listedLogs, listedAdjust),
   };
   return { months, total };
 }

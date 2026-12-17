@@ -90,7 +90,7 @@ function PersonForm({
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       set(key, e.target.value);
 
-  /** On: Date jumps to today. Off: Date goes back to what it was before. */
+  /** On: Latest visit date jumps to today. Off: it goes back to what it was before. */
   function toggleVisited() {
     const on = !visited;
     setVisited(on);

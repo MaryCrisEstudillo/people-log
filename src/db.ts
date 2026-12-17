@@ -53,8 +53,7 @@ export interface StatusEvent {
 }
 
 /** Statuses that the "Visited" switch counts. */
-export const VISIT_STATUSES = ['RV', 'Study'] as const;
-export type VisitStatus = (typeof VISIT_STATUSES)[number];
+export type VisitStatus = Extract<Status, 'RV' | 'Study'>;
 export const isVisitStatus = (s: Status | undefined): s is VisitStatus => s === 'RV' || s === 'Study';
 
 /** A visit with a person on a day ("Visited" switch). Study visits drive the monthly Studies count. */
