@@ -65,9 +65,13 @@ export interface VisitLog {
   createdAt: number;
 }
 
-/** An activity name the user added themselves ("+ New activity…"), kept for the dropdown. */
+/**
+ * An activity name the user added themselves ("+ New activity…").
+ * hidden: deleted from the dropdown in "Manage activities…"; past time entries keep the name.
+ */
 export interface ActivityName {
   name: string;
+  hidden?: boolean;
 }
 
 /** A photo attached to a person (max 4 each). */

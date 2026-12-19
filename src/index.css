@@ -116,6 +116,15 @@ button.compact { padding: 8px 12px; font-size: .9rem; }
 .m-activity input { background-image: none; padding-right: 12px; }
 .m-activity .new-row { display: flex; gap: 8px; align-items: center; }
 .m-activity .new-row input { flex: 1; min-width: 0; }
+.manage-head { display: flex; justify-content: space-between; align-items: baseline; }
+.manage-head span { font-size: .8rem; font-weight: 600; color: var(--text); padding-left: 2px; }
+.manage { list-style: none; margin: 2px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.manage li { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: .95rem; }
+.manage li + li { border-top: 1px solid var(--line); }
+.manage li .nm { margin-right: auto; overflow-wrap: anywhere; }
+.manage li .x { color: var(--danger); background: none; padding: 4px 6px; font-size: .85rem; }
+.manage li.builtin { color: var(--muted); font-size: .9rem; }
+.manage li.builtin small { font-size: .75rem; }
 .entries-cap { font-size: .8rem; font-weight: 600; color: var(--text); margin-top: 14px; }
 .entries { margin: 6px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .entries li { display: flex; align-items: center; gap: 8px; padding: 9px 0; font-size: .92rem; }

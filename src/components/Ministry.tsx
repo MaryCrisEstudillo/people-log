@@ -1,12 +1,27 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { DEFAULT_ACTIVITY, DEFAULT_GOAL_MIN, activityOf, db, settingKeys, type MinistryLog } from '../db';
-import { activityNames, ministryForMonth, normalizeActivity, saveActivityName } from '../lib/records';
+import {
+  DEFAULT_ACTIVITIES,
+  DEFAULT_ACTIVITY,
+  DEFAULT_GOAL_MIN,
+  activityOf,
+  db,
+  settingKeys,
+  type MinistryLog,
+} from '../db';
+import {
+  activityNames,
+  deleteActivityName,
+  ministryForMonth,
+  normalizeActivity,
+  saveActivityName,
+} from '../lib/records';
 import { currentMonth, formatHM, monthName, parseHM, toHM, todayISO } from '../lib/time';
 
 type Editing = null | 'total' | 'goal';
 
 const NEW_ACTIVITY = '__new__';
+const MANAGE_ACTIVITIES = '__manage__';
 
 /** Ministry time card: add today's time, see today/total/goal/remaining. Total resets monthly. */
 export default function Ministry() {
@@ -40,6 +55,8 @@ export default function Ministry() {
 
   const { todayMin, total, goal, logged, todayLogs, activities } = data;
   const addingNew = activity === NEW_ACTIVITY;
+  const managing = activity === MANAGE_ACTIVITIES;
+  const ownActivities = activities.filter((a) => !DEFAULT_ACTIVITIES.includes(a));
   const remaining = Math.max(goal - total, 0);
   const pct = goal > 0 ? Math.min(100, (total / goal) * 100) : 0;
 
@@ -48,7 +65,7 @@ export default function Ministry() {
   const editParsed = parseHM(editVal);
 
   const chosenActivity = addingNew ? normalizeActivity(newName, activities) : activity;
-  const canAdd = !!parsed && chosenActivity !== '';
+  const canAdd = !!parsed && chosenActivity !== '' && !managing;
 
   async function add() {
     if (!parsed || !canAdd) return;
@@ -57,6 +74,13 @@ export default function Ministry() {
     setNewName('');
     if (addingNew) await saveActivityName(chosenActivity);
     await db.ministryLogs.add({ date: today, minutes: parsed, activity: chosenActivity, createdAt: Date.now() });
+  }
+
+  async function removeName(name: string) {
+    const ok = confirm(
+      `Delete "${name}"?\n\nIt's removed from the list. Your past time entries keep this name, so your hours don't change.`,
+    );
+    if (ok) await deleteActivityName(name);
   }
 
   /** Save the typed name to the list (no time needed) and pick it. */
@@ -129,7 +153,35 @@ export default function Ministry() {
       </div>
 
       <div className="m-activity">
-        {addingNew ? (
+        {managing ? (
+          <>
+            <div className="manage-head">
+              <span>Your activities</span>
+              <button className="link small" onClick={() => setActivity(DEFAULT_ACTIVITY)}>
+                Done
+              </button>
+            </div>
+            <ul className="manage">
+              {ownActivities.length === 0 && (
+                <li className="builtin">You haven't added any yet. Use + New activity… to add one.</li>
+              )}
+              {ownActivities.map((a) => (
+                <li key={a}>
+                  <span className="nm">{a}</span>
+                  <button className="x" onClick={() => removeName(a)}>
+                    Delete
+                  </button>
+                </li>
+              ))}
+              <li className="builtin">
+                <span className="nm">
+                  {DEFAULT_ACTIVITIES.join(', ')} <small>· built in</small>
+                </span>
+              </li>
+            </ul>
+            <small>Deleting only removes the name from the list. Past time entries keep it.</small>
+          </>
+        ) : addingNew ? (
           <>
             <label htmlFor="new-activity">New activity name</label>
             <div className="new-row">
@@ -161,6 +213,7 @@ export default function Ministry() {
                 </option>
               ))}
               <option value={NEW_ACTIVITY}>+ New activity…</option>
+              <option value={MANAGE_ACTIVITIES}>Manage activities…</option>
             </select>
           </>
         )}

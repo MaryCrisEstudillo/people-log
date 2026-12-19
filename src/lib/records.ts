@@ -154,25 +154,40 @@ export function normalizeActivity(name: string, existing: string[]) {
   return match ?? clean.charAt(0).toUpperCase() + clean.slice(1); // "hospital visit" → "Hospital visit"
 }
 
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /**
  * Activity names for the dropdown: the built-in ones, then the user's own (A–Z) —
- * both the names they saved and any name already used on a time entry.
+ * both the names they saved and any name already used on a time entry — minus the ones they deleted.
  */
 export async function activityNames() {
   const [logs, saved] = await Promise.all([db.ministryLogs.toArray(), db.activities.toArray()]);
+  const hidden = saved.filter((a) => a.hidden).map((a) => a.name);
   const names: string[] = [...DEFAULT_ACTIVITIES];
   const own = [...saved.map((a) => a.name), ...logs.map(activityOf)].sort((a, b) => a.localeCompare(b));
   for (const name of own) {
-    if (!names.some((n) => n.toLowerCase() === name.toLowerCase())) names.push(name);
+    if (!names.some((n) => sameName(n, name)) && !hidden.some((h) => sameName(h, name))) names.push(name);
   }
   return names;
 }
 
-/** Save a typed activity name to the dropdown list. Returns the tidied name ('' if blank). */
+/** The user's own activity names (no built-in ones), for "Manage activities…". */
+export async function ownActivityNames() {
+  return (await activityNames()).filter((n) => !DEFAULT_ACTIVITIES.includes(n));
+}
+
+/** Save a typed activity name to the dropdown list (brings a deleted one back). Returns the name, '' if blank. */
 export async function saveActivityName(typed: string) {
-  const name = normalizeActivity(typed, await activityNames());
+  const hidden = (await db.activities.toArray()).filter((a) => a.hidden).map((a) => a.name);
+  const name = normalizeActivity(typed, [...(await activityNames()), ...hidden]);
   if (name && !DEFAULT_ACTIVITIES.includes(name)) await db.activities.put({ name });
   return name;
+}
+
+/** Remove one of the user's own names from the dropdown. Past time entries keep it. Built-in names stay. */
+export async function deleteActivityName(name: string) {
+  if (DEFAULT_ACTIVITIES.some((d) => sameName(d, name))) return;
+  await db.activities.put({ name, hidden: true });
 }
 
 /**

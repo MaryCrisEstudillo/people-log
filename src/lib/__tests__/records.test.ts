@@ -5,8 +5,10 @@ import {
   activatePerson,
   activityBreakdown,
   activityNames,
+  deleteActivityName,
   allMonthlyReports,
   normalizeActivity,
+  ownActivityNames,
   saveActivityName,
   deletePerson,
   isVisitedToday,
@@ -316,5 +318,31 @@ describe('saving an activity name without time', () => {
     const id = await db.ministryLogs.add({ date: '2026-12-18', minutes: 60, activity: 'Hospital visit', createdAt: 1 });
     await db.ministryLogs.delete(id);
     expect(await activityNames()).toContain('Hospital visit');
+  });
+});
+
+describe('deleting your own activity names', () => {
+  it('removes the name from the list even if past entries used it; reports keep it', async () => {
+    await saveActivityName('Hospital visit');
+    await db.ministryLogs.add({ date: '2026-12-18', minutes: 60, activity: 'Hospital visit', createdAt: 1 });
+    expect(await ownActivityNames()).toEqual(['Hospital visit']);
+
+    await deleteActivityName('Hospital visit');
+    expect(await activityNames()).toEqual(['Ministry', 'Cart witnessing', 'Construction volunteer']);
+    const { months } = await allMonthlyReports('2026-12');
+    expect(months[0].activities).toEqual([{ activity: 'Hospital visit', minutes: 60 }]);
+  });
+
+  it('typing the name again brings it back, with its original spelling', async () => {
+    await saveActivityName('Hospital visit');
+    await deleteActivityName('Hospital visit');
+    expect(await saveActivityName('hospital VISIT')).toBe('Hospital visit');
+    expect(await ownActivityNames()).toEqual(['Hospital visit']);
+  });
+
+  it('built-in names cannot be deleted', async () => {
+    await deleteActivityName('Cart witnessing');
+    expect(await activityNames()).toContain('Cart witnessing');
+    expect(await db.activities.count()).toBe(0);
   });
 });
