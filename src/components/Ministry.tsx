@@ -78,7 +78,9 @@ export default function Ministry() {
 
   async function removeName(name: string) {
     const ok = confirm(
-      `Delete "${name}"?\n\nIt's removed from the list. Your past time entries keep this name, so your hours don't change.`,
+      `Delete "${name}" from your activity list?\n\n` +
+        'This only removes the name from the Activity list. ' +
+        'Time you already recorded under this name stays, and your hours don’t change.',
     );
     if (ok) await deleteActivityName(name);
   }
